@@ -63,16 +63,22 @@ users ──> content_usage
 
 ### 키와 Null을 읽는 방법
 
-- `PK`: 테이블에서 행 하나를 유일하게 식별하는 기본키다.
-- `FK`: 다른 테이블의 PK를 참조하는 외래키다.
+- `PK`: 행 하나를 유일하게 식별하는 논리 키다.
+- `FK`: 다른 테이블의 키를 참조하는 논리 관계다.
 - `Null 허용`: 데이터 누락이 아니라 해당 속성이 적용되지 않는 정상 상태일 수 있다.
 - 날짜는 `YYYY-MM-DD`, 금액은 별도 표기가 없으면 부가세 포함 월 원화 금액, 데이터량은 GB 또는 MB 단위다.
 - `end_date=Null`은 현재 종료일이 정해지지 않은 활성 상태를 뜻한다.
 - 정책 구간의 최대값이 `Null`이면 상한이 없고, 최소·최대값이 모두 `Null`이면 그 구간축을 사용하지 않는다는 뜻이다.
 
-## 2. 현재 생성 데이터 스냅샷
+CSV는 UTF-8 BOM·헤더를 사용하고 Null은 빈 필드로 저장한다. 표는 생성 출력의 논리 타입·enum·Null 조건을 설명한다. DB 적재 타입과 제약은 [staging DDL](../../db/load/001_create_staging.sql)과 [DB 안내](../../db/README.md)에 정의한다.
 
-이 절의 건수는 현재 `generator/data/generated`에 저장된 CSV를 직접 읽어 확인한 결과다. 다시 생성하면 건수와 분포는 달라질 수 있지만 스키마와 값의 의미는 유지된다.
+## 2. 기본값과 저장된 파일의 구분
+
+사용자 수·기간·날짜의 코드 기본값은 [생성기 옵션](../../generator/README.md#주요-옵션)에 정리한다. 생성 건수·분포는 실행 조건에 따라 달라지므로 고정 사양으로 사용하지 않는다.
+
+### 2.1 예시 데이터
+
+사용자 1,000명·90일, 콘텐츠 사용량 1,348,999행으로 구성된 예시 데이터다. 사용량 기간은 `2026-06-17`~`2026-09-14`이며, 사용자 연령은 8~88세, 가족 소속은 560명, 독립 사용자는 440명이다.
 
 | 테이블 | 행 수 | 의미 |
 |---|---:|---|
@@ -87,13 +93,11 @@ users ──> content_usage
 | `discounts` | 5 | 할인 식별자 마스터 |
 | `internet_bundle_discount_rules` | 99 | 총액·정액·인터넷 할인 구간 규칙 |
 | `premium_family_discount_rules` | 2 | 프리미엄 25%·청소년 할인 규칙 |
-| `user_discounts` | 316 | 실제 사용자 할인 혜택 적용 행 |
-| `user_services` | 166 | 실제 사용자가 선택한 부가서비스 |
-| `content_usage` | 1,348,999 | 1,000명 × 90일 × 사용자별 활성 상세분류 사용량 |
+| `user_discounts` | 316 | 사용자 할인 혜택 적용 행 |
+| `user_services` | 166 | 사용자가 선택한 부가서비스 |
+| `content_usage` | 1,348,999 | 사용자·날짜·콘텐츠 상세분류별 사용량 |
 
-현재 사용자는 8~88세이며, 가족 소속 사용자는 560명, 독립 사용자는 440명이다. 콘텐츠 사용 기간은 2026-06-17부터 2026-09-14까지다.
-
-현재 주요 결합 분포는 다음과 같다.
+가족결합과 인터넷 분포:
 
 | 항목 | 값 | 가족 수 |
 |---|---|---:|
@@ -106,7 +110,18 @@ users ──> content_usage
 | 결합 계산 | `TOTAL` | 84 |
 | 결합 계산 | `FIXED` | 44 |
 
-기본키 중복, 필수 기본키 Null, 주요 외래키 고아 행을 포함한 30개 무결성 검사를 모두 통과했다.
+### 2.2 로컬 파일 현황
+
+2026-10-14에 확인한 로컬 파일 현황은 다음과 같다.
+
+| 확인 대상 | 관측 결과 | 확인 범위 |
+|---|---|---|
+| 원본 `users.csv` | 10,000행 | CSV 파싱으로 행 수 확인 |
+| 원본 `raw/content_usage/event_date=*` | 365개, `2025-10-24`~`2026-10-23` | 디렉터리 이름·개수 |
+| 원본 단일 `content_usage.csv` | 없음 | 파일 존재 여부 확인 |
+| 분석 `analysis_manifest.json` | 사용자 1,000행, `reference_date=2026-09-15` | 매니페스트 기록 |
+
+원본과 분석 출력의 규모가 다르므로 각 출력의 실행 조건을 따로 관리한다.
 
 ## 3. 상세 데이터 사전
 
@@ -380,6 +395,13 @@ users ──> content_usage
 
 할인 이름과 정책 영역을 통일하는 공통 코드 테이블이다. 금액은 여기에 저장하지 않고 할인별 정책 테이블에서 조회한다.
 
+| 컬럼 | 논리 타입 | Null | 키 | 설명 |
+|---|---|---|---|---|
+| `discount_id` | 문자열 | 불가 | PK | 할인 식별자 |
+| `policy_domain` | enum | 불가 |  | 할인 정책 영역 |
+| `benefit_code` | 문자열 | 불가 |  | 정책 내 혜택 코드 |
+| `discount_name` | 문자열 | 불가 |  | 표시용 할인 이름 |
+
 | ID | `policy_domain` | `benefit_code` | 의미 |
 |---|---|---|---|
 | `D001` | `INTERNET_BUNDLE` | `TOTAL_MOBILE_POOL` | 총액결합에서 모바일 회선들에 배분하는 할인 풀 |
@@ -554,7 +576,7 @@ users ──> content_usage
 | `usage_date` | 날짜 | 불가 |  | 사용 일자 |
 | `content_category` | enum | 불가 | 복합 grain | 개인정보 최소화를 위한 콘텐츠 대분류 |
 | `content_detail` | enum | 불가 | 복합 grain | 초이스 추천용 제한적 상세분류 |
-| `data_usage_mb` | 실수 | 불가 |  | 해당 날짜·유형에서 사용한 데이터 MB. `0` 가능 |
+| `data_usage_mb` | 실수 | 불가 |  | 해당 날짜·유형의 데이터 사용량 MB. 생성기는 양수 행만 출력하며 DB는 `0`도 허용 |
 
 `content_category` enum:
 
@@ -599,7 +621,7 @@ users ──> content_usage
 | `content_detail` | 관련 `additional_services` | 관계 |
 |---|---|---|
 | `netflix` | S001 Netflix | 의미 매핑 |
-| `youtube_video`, `youtube_shorts`, `youtube_music` | S002 YouTube Premium | 의미 매핑 |
+| `youtube_video`, `youtube_shorts`, `youtube_music` | S002 YouTube Premium Lite | 합성 의미 매핑 |
 | `tving` | S003 티빙 | 의미 매핑 |
 | `genie_music` | S004 지니뮤직 | 의미 매핑 |
 | `milli_ebook` | S005 밀리의서재 | 의미 매핑 |
@@ -780,7 +802,7 @@ JOIN users u ON u.user_id = m.user_id
 JOIN plans p ON p.plan_id = u.current_plan_id;
 ```
 
-`quota_utilization`은 비율이므로 `1.0`이 기본 제공량 100%에 해당한다. 무제한 요금제는 소진율 개념을 적용하지 않아 Null로 둔다. 현재 90일 관측구간의 첫 달과 마지막 달은 일부 날짜만 포함될 수 있으므로, 완전한 월끼리 비교할 때는 `observed_days`와 해당 월의 달력 일수를 확인한다.
+`quota_utilization`은 비율이므로 `1.0`이 기본 제공량 100%에 해당한다. 무제한 요금제는 소진율 개념을 적용하지 않아 Null로 둔다. 관측구간의 첫 달과 마지막 달은 일부 날짜만 포함될 수 있으므로, 완전한 월끼리 비교할 때는 `observed_days`와 해당 월의 달력 일수를 확인한다.
 
 월중 소진 흐름은 다음처럼 계산한다.
 

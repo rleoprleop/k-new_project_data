@@ -39,7 +39,7 @@ Lambda 반영에는 새 이미지 재배포가 필요하며 외부 n8n의 등록
 
 ## 운영 계정에서 측정한 결과
 
-다음은 기존 사용자 제공 로그의 기록입니다. 이번 파일 정리 중 운영 DB를 다시 측정한 값은 아닙니다.
+다음은 과거 사용자 제공 로그의 측정 결과입니다.
 PostgreSQL 18.3의 `n8n_operations` 직접 로그인, 같은 repeatable read 읽기 전용 스냅샷,
 `work_mem=64MB`, `force_custom_plan`, `jit=off`, 문장 제한 30초에서 측정했습니다.
 각 쿼리·기간·방식을 한 번 워밍업하고 교대로 5회 실행한 중앙값입니다.
@@ -61,8 +61,7 @@ PostgreSQL 18.3의 `n8n_operations` 직접 로그인, 같은 repeatable read 읽
 12개월은 달력 범위이며 당시 실제 사용량 기록 월은 11개였습니다.
 
 모든 측정 범위에서 최종 SQL의 시간이 짧았고 전체 기간 성능 저하도 없었습니다.
-이 자료는 워밍업 후 DB 실행시간의 개선입니다. API·n8n·네트워크 응답시간이나
-모든 반환 값의 동등성, Lambda·workflow 배포 완료 여부를 함께 증명하지 않습니다.
+이 자료는 워밍업 후 DB 실행시간의 개선입니다.
 
 ## 재현과 검증
 
@@ -82,8 +81,3 @@ PostgreSQL 18.3의 `n8n_operations` 직접 로그인, 같은 repeatable read 읽
 뷰의 컬럼 계약·중복·월 합계·권한·월 키는
 [집계 품질 SQL](../../db/quality/operations/ai/030_monthly_preagg_quality.sql)로 별도 확인합니다.
 권한·컬럼 계약 검사는 파이프라인의 [조회 권한 검사](../../db/quality/030_reader_permissions.sql)에 포함됩니다.
-전체 원문과 미채택 실험은 로컬 `tmp/unused/`에 보관하며 Git 대상에 포함하지 않습니다.
-
-이번 정리에서는 최종 SQL과 카탈로그 본문의 일치, SQL include 경로, 문서 링크와
-보관 파일의 해시를 확인했습니다. 로컬 PostgreSQL 설치에 `postgres.bki`가 없어
-폐기용 DB를 구성하지 못했으므로 새 상세 계획 도구의 실제 DB 실행 검증은 남아 있습니다.

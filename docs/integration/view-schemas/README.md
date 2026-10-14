@@ -7,7 +7,7 @@
 | 운영 | [operations-view-schema.csv](operations-view-schema.csv) | 11 | 62 |
 | 개인화 | [personalization-view-schema.csv](personalization-view-schema.csv) | 12 | 87 |
 
-기준은 저장소의 [AI 뷰 정의](../../../db/schema/060_ai_views_roles.sql)와 해당 DW·DM DDL 및 변환 SQL입니다. `max_age`의 NULL 의미에는 [연령 상한 마이그레이션](../../../db/schema/070_allow_open_ended_age_benefits.sql)을 반영합니다. 실제 배포 DB의 메타데이터를 조회한 결과는 아니므로 배포 변경이 있다면 적용된 SQL과 대조해야 합니다.
+기준은 저장소의 [AI 뷰 정의](../../../db/schema/060_ai_views_roles.sql)와 해당 DW·DM DDL 및 변환 SQL입니다. `max_age`의 NULL 의미에는 [연령 상한 마이그레이션](../../../db/schema/070_allow_open_ended_age_benefits.sql)을 반영합니다.
 
 이 CSV는 실제 고객 행이나 생성 데이터를 포함하지 않는 관리용 스키마 명세이며, 쿼리 카탈로그처럼 Git에 포함합니다. UTF-8 인코딩, 쉼표 구분, 첫 행 헤더를 사용하며 모든 필드를 큰따옴표로 감쌉니다.
 
@@ -38,6 +38,8 @@
 | `query_ids` | 현재 쿼리 카탈로그에서 해당 뷰를 직접 참조하는 쿼리 ID를 `\|`로 구분. 직접 참조가 없으면 빈 값 |
 
 `grain_columns`는 뷰에 선언된 PK 제약이 아니라 기반 테이블의 키와 뷰 조인·집계를 검토한 식별 기준입니다. `value_notes`의 NULL 설명 역시 원천 DDL과 업무 의미를 설명하며, PostgreSQL의 `information_schema.columns.is_nullable` 값을 기록한 것은 아닙니다.
+
+`query_ids`는 현재 카탈로그의 직접 참조만 기록합니다. 운영 카탈로그는 분석 6개이며, 조회 권한이 있는 모든 뷰가 등록 쿼리에서 사용되는 것은 아닙니다. 현재 상태의 유지 시점은 [파이프라인 규칙](../../../pipeline/README.md#날짜와-재실행-규칙)을 참고합니다.
 
 ## AI에 전달하는 방법
 

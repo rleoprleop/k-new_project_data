@@ -19,6 +19,8 @@ psql --version
 
 다음 예시는 고객 상태 기준일을 `2026-09-29`, 마지막 사용량 날짜를 전날로 고정합니다. 기본 출력 폴더를 사용하므로 기존 생성 파일을 교체할 수 있습니다. 현재 입력을 보관해야 하면 생성 전에 별도로 보관합니다.
 
+예시 조건은 사용자 1,000명·90일·seed 3이며, 사용량 범위는 `2026-07-01`~`2026-09-28`입니다.
+
 전체 배치와 증분 중 사용할 방식에 맞춰 `--content-usage-layout`을 고릅니다. 처음 전체 배치를 확인할 때는 `single`을 사용합니다.
 
 ```powershell
@@ -30,7 +32,7 @@ python generator/src/kt_synthetic_data_generator.py `
 python generator/scripts/check_distribution.py
 ```
 
-생성기의 내부 검증과 저장된 CSV의 컬럼·관계·분포를 확인합니다. 출력 방식과 옵션은 [생성기 안내](../../generator/README.md)에 있습니다.
+생성기의 내부 검증과 저장된 CSV의 컬럼·관계·분포를 확인합니다. 출력 방식·옵션과 검사 결과를 읽는 방법은 [생성기 안내](../../generator/README.md)에 있습니다.
 
 ## 3-A. 전체 배치 실행
 

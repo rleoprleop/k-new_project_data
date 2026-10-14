@@ -1,16 +1,18 @@
 # 데이터 아키텍처
 
-## 확정 범위
+## 구현 범위
 
 - 하나의 PostgreSQL DB 안에서 운영과 개인화를 별도 스키마로 분리합니다.
 - 원본은 14개 논리 테이블의 CSV입니다. 전체 배치는 CSV 14개, 증분 초기화는 스냅샷 CSV 13개, 증분/정정은 날짜별 `content_usage` 파티션을 사용합니다. 로컬은 생성 파일을 직접 읽고 AWS에서는 S3를 원본 저장소로 사용합니다.
 - CSV는 배치 세션의 임시 staging에만 적재되고 트랜잭션 종료 시 삭제됩니다.
-- 현재 AWS 배포는 한 Lambda에서 같은 파이프라인으로 운영·개인화를 함께 처리합니다. 두 영역은 같은 배치 트랜잭션, advisory lock과 `content_usage_daily` 워터마크를 공유하며, n8n workflow와 조회 계정은 분리합니다.
+- AWS 실행 코드는 한 Lambda에서 같은 파이프라인으로 운영·개인화를 함께 처리합니다. 두 영역은 같은 배치 트랜잭션, advisory lock과 `content_usage_daily` 워터마크를 공유하며, n8n workflow와 조회 계정은 분리하도록 구성합니다.
 - 현재 요금제만 사용하며 요금제 이력 스냅샷은 만들지 않습니다.
 - `subscription_start_date <= 기준일`을 가입자로 정의합니다. 취소는 없다고 가정합니다.
 - 사용량은 `usage_date >= subscription_start_date`인 행만 DW에 적재합니다. 가입일 이전
   원본 행은 S3/임시 staging에서 삭제하지 않고 DW 적재 대상에서만 제외합니다.
 - 개인화는 category/detail 상세 사용량을 유지하고, 운영은 detail을 제외한 category 사용량을 집계합니다.
+
+전체 적재 상한, 현재 상태의 유지 시점, 실패·재실행 경계는 [파이프라인 규칙](../pipeline/README.md)을 기준으로 합니다.
 
 ## 흐름
 
@@ -84,12 +86,10 @@ Lambda도 같은 SQL을 사용하므로 새 DB에 뷰·운영 조회 권한을 �
 - 공개 마스터 권한은 [080 마이그레이션](../db/schema/080_grant_public_master_read.sql)으로
   각 조회 역할에 부여하며, 새 테이블에 자동으로 확대하지 않음
 - 비밀번호는 n8n credential 또는 비밀 관리 도구에서 설정하고 저장소에 기록하지 않음
-- RDS Security Group의 5432 인바운드는 n8n 고정 공인 IP `/32`만 허용
+- 외부 n8n 접속용 RDS Security Group의 5432 인바운드는 해당 고정 공인 IP `/32`로 제한
 - `0.0.0.0/0` 금지, TLS 사용, 관리자 계정을 n8n에 사용하지 않음
 
-Lambda가 고정 IP 없이 공개 RDS에 연결해야 하면 보안 그룹을 IP로 제한하기 어렵습니다.
-이 경우 Lambda를 VPC에 두고 RDS 보안 그룹을 Lambda 보안 그룹에서만 허용하는 구성이
-안전합니다.
+Lambda 접속은 [AWS 가이드](guides/aws-deployment.md#3-네트워크와-권한)의 VPC·보안 그룹 경로를 사용합니다.
 
 ## 구현과 실행 문서
 

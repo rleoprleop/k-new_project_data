@@ -34,18 +34,20 @@ n8n의 002·005 카탈로그 입력은 별도로 갱신합니다.
 
 ## Lambda 설정
 
-| 환경 변수 | 의미와 예시 |
-| --- | --- |
-| `S3_BUCKET` | 실제 버킷 이름. `s3://` 제외 |
-| `MASTER_PREFIX` | 스냅샷 CSV 13개가 있는 prefix. 예: `kt-nd/master` |
-| `CONTENT_USAGE_PREFIX` | 일별 사용량 prefix. 예: `kt-nd/raw/content_usage` |
-| `RDS_SECRET_ID` | DB 인증 Secret ID. 예: `kt-nd/rds/admin` |
-| `PSEUDONYMIZATION_SECRET_ID` | HMAC 키 Secret ID. 예: `kt-nd/pipeline/pseudonymization` |
-| `DATABASE_NAME` | 적재 대상 DB 이름 |
-| `CONTENT_USAGE_START_DATE` | 일별 원본의 최초 날짜. 예: `2025-10-24` |
-| `RDS_CA_PATH` | 이미지의 공개 CA 경로. 기본 `/opt/certs/global-bundle.pem` |
+| 환경 변수 | Handler 기본값 | 의미 |
+| --- | --- | --- |
+| `S3_BUCKET` | 없음, 필수 | 실제 버킷 이름. `s3://` 제외 |
+| `MASTER_PREFIX` | `kt-nd/master` | 스냅샷 CSV 13개가 있는 prefix |
+| `CONTENT_USAGE_PREFIX` | `kt-nd/raw/content_usage` | 일별 사용량 prefix |
+| `RDS_SECRET_ID` | `kt-nd/rds/admin` | DB 인증 Secret ID |
+| `PSEUDONYMIZATION_SECRET_ID` | `kt-nd/pipeline/pseudonymization` | HMAC 키 Secret ID |
+| `DATABASE_NAME` | 없음, 필수 | 적재 대상 DB 이름 |
+| `CONTENT_USAGE_START_DATE` | `2025-10-24` | 최초 증분 시작일과 정정의 최저 허용일. 실제 입력에 맞게 지정 |
+| `RDS_CA_PATH` | `/opt/certs/global-bundle.pem` | 이미지의 공개 CA 경로 |
 
-RDS Secret JSON에는 `host`, `port`, `username`, `password`가 필요합니다. HMAC Secret JSON에는 `pseudonymization_key`가 필요하며 합성 기본키가 아닌 32자 이상의 안정된 값을 사용합니다. DB 이름은 Secret의 optional `dbname` 대신 `DATABASE_NAME`을 사용합니다.
+RDS Secret JSON에는 `host`, `username`, `password`가 필요하며 `port`는 생략 시 5432입니다. HMAC Secret JSON에는 `pseudonymization_key`가 필요하며 합성 기본키가 아닌 32자 이상의 안정된 값을 사용합니다. DB 이름은 `DATABASE_NAME`을 사용합니다.
+
+`initialize`는 `confirm_initialize=true`가 필요하고 `reference_date`를 생략하면 오늘(KST)을 사용합니다. 미래 기준일은 거절합니다. `check`는 연결·워터마크·13개 마스터 객체의 존재를 조회합니다. 신규 증분은 날짜 폴더의 직접 `part-*.csv`, 정정은 지정한 `run_id` 아래 직접 파일을 사용하며 날짜당 최대 1,000개 파일을 허용합니다.
 
 실제 비밀번호와 키는 환경 변수 값이나 파일에 직접 저장하지 않습니다. 실행 중 자식 프로세스 환경으로 전달하고 응답·로그에 기록하지 않습니다. 초기화부터 이후 배치까지 같은 HMAC 키를 유지합니다.
 
@@ -68,7 +70,7 @@ docker run --rm --network none --read-only --user 1000:1000 `
   -c 'import json, handler; result = handler.lambda_handler({"action": "health"}, None); assert result["status"] == "SUCCEEDED"; print(json.dumps(result))'
 ```
 
-health는 AWS API와 DB에 접근하지 않습니다. 오프라인 테스트와 health는 실제 네트워크·데이터 품질·처리 시간 검증을 대신하지 않습니다.
+health는 이미지에 설치된 실행 도구를 확인합니다.
 
 ## AWS에서 실행하기
 

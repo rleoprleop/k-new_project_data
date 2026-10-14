@@ -2,7 +2,18 @@
 
 S3 원본 파일과 Secrets Manager의 비밀 설정을 연결하고 Lambda 컨테이너로 파이프라인을 실행하는 절차입니다. [배포 모듈](../../deploy/README.md)은 파일 구성·설정·로컬 검증을 설명하고, 이 가이드는 AWS에서 준비하고 실행하는 순서를 설명합니다.
 
-필요한 자원은 S3 원본 저장소, PostgreSQL RDS, ECR 저장소, Lambda 실행 역할, GitHub Actions의 AWS 인증 역할과 두 Secret입니다. 현재 배포는 운영·개인화 DW/DM을 한 Lambda에서 함께 처리합니다.
+필요한 자원은 S3 원본 저장소, PostgreSQL RDS, ECR 저장소, Lambda 실행 역할, GitHub Actions의 AWS 인증 역할과 두 Secret입니다. AWS 실행 코드는 운영·개인화 DW/DM을 한 Lambda에서 함께 처리합니다.
+
+## 0. 예시 입력과 S3 경로 준비
+
+[로컬 가이드의 생성 단계](local-run.md#2-원본-csv-생성과-검증)에서 layout을 `daily`로 바꿔 입력을 준비합니다. 예시 사용량 기간은 `2026-07-01`~`2026-09-28`, 고객 상태 기준일은 `2026-09-29`입니다.
+
+| 로컬 입력 | S3 객체 경로 예시 |
+| --- | --- |
+| `generator/data/generated/`의 스냅샷 CSV 13개 | `kt-nd/master/<파일명>.csv` |
+| `generator/data/generated/raw/content_usage/event_date=YYYY-MM-DD/part-*.csv` | `kt-nd/raw/content_usage/event_date=YYYY-MM-DD/part-*.csv` |
+
+파일을 업로드한 뒤 `CONTENT_USAGE_START_DATE=2026-07-01`을 지정합니다. 나머지 prefix는 [Handler 기본값](../../deploy/README.md#lambda-설정)을 사용합니다. 다른 입력에서는 시작일·기준일과 아래 이벤트 날짜를 함께 맞춥니다.
 
 ## 1. GitHub Actions에서 이미지 빌드·업로드
 
@@ -16,7 +27,7 @@ GitHub Repository variables에 다음 값을 설정합니다:
 | `AWS_ROLE_ARN` | 이미 인증을 확인한 GitHub Actions 역할 ARN |
 | `ECR_REPOSITORY` | ECR 저장소 이름만. ARN·URI가 아님 |
 
-워크플로는 push/main, pull_request/main, workflow_dispatch로 실행합니다. PR은 오프라인
+워크플로는 지정한 배포·DB·파이프라인 경로가 바뀐 push/main, pull_request/main과 workflow_dispatch로 실행합니다. `docs/`만 바꾼 push/PR은 자동 실행 대상이 아닙니다. PR은 오프라인
 테스트와 이미지 빌드·health까지만 수행하고 AWS 인증·업로드를 건너뜁니다. main push 또는
 main에서 수동 실행한 경우에만 인증 후 `latest`를 업로드합니다. Lambda 자동 배포는 하지 않습니다.
 
@@ -83,20 +94,20 @@ Lambda → 테스트 → 새 이벤트 생성. 이벤트 이름을 정하고 JSO
 결과 `status=SUCCEEDED`, `psql`에 18.x, `powershell`에 7.6.6,
 `database_accessed=false`, `aws_apis_accessed=false`를 확인합니다.
 
-### check: 연결·권한을 읽기 전용으로 확인
+### check: 연결·마스터 파일 존재 확인
 
 ```json
 {"action": "check"}
 ```
 
-Secrets Manager 조회, SSL verify-full RDS 연결, 기준 CSV 13개 존재를 확인합니다.
+Secrets Manager 조회, SSL verify-full RDS 연결, 기준 CSV 13개 객체의 존재를 확인합니다.
 결과 `database_connected=true`, `master_files_found=13`, `database_modified=false`.
 초기 DB에서는 watermark가 null입니다. 스키마 생성이나 적재는 하지 않습니다.
 
 ### initialize: 빈 파이프라인 DB에 기준 CSV 적재
 
 ```json
-{"action": "initialize", "confirm_initialize": true}
+{"action": "initialize", "confirm_initialize": true, "reference_date": "2026-09-29"}
 ```
 
 `initialize_incremental_pipeline.ps1` → `015_initialize_incremental_pipeline.psql`.
@@ -110,7 +121,7 @@ Secrets Manager 조회, SSL verify-full RDS 연결, 기준 CSV 13개 존재를 �
 ### incremental: 최초 1일만 적재
 
 ```json
-{"action": "incremental", "from_date": "2025-10-24", "to_date": "2025-10-24"}
+{"action": "incremental", "from_date": "2026-07-01", "to_date": "2026-07-01"}
 ```
 
 `run_incremental_pipeline.ps1` → `020_run_incremental_pipeline.psql`.
@@ -129,11 +140,11 @@ Secrets Manager 조회, SSL verify-full RDS 연결, 기준 CSV 13개 존재를 �
 원본 정정 CSV를 사용자가 S3의 다음 경로에 올린 뒤 실행합니다.
 
 ```text
-kt-nd/raw/content_usage/event_date=2025-10-24/run_id=fix-001/part-000.csv
+kt-nd/raw/content_usage/event_date=2026-07-01/run_id=fix-001/part-000.csv
 ```
 
 ```json
-{"action": "correction", "correction_date": "2025-10-24", "correction_version": "fix-001"}
+{"action": "correction", "correction_date": "2026-07-01", "correction_version": "fix-001"}
 ```
 
 이미 성공한 날짜만 허용합니다. 지정한 run_id만 다운로드하여 해당 날짜를 교체하고 기존 SQL이
